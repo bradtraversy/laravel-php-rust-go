@@ -1,34 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Chirper in Laravel for Rust
 
-## About Laravel
+The Laravel for Rust version of Chirper (crate `laravel-rust` 0.1.3, beta), with React + Inertia + TypeScript + Tailwind pages. It's one of three matching apps in this repo; see the [root README](../README.md) for the others and [SPEC.md](../SPEC.md) for how they line up.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Where things are
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+```
+src/app.rs                          app configuration, middleware and auth
+src/routes/web.rs                   web routes
+src/http/handlers/                  chirps, registrations, sessions, welcome
+src/http/middleware/                shared Inertia props
+src/models/                         User and Chirp, with their factories and ChirpPolicy
+database/migrations/                users, sessions, cache, jobs and chirps tables
+database/seeders/                   a test user plus four more, two chirps each
+resources/js/pages/                 the React pages, shared with php/ and go/
+tests/                              feature tests
+```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Running it
 
-## Learning Laravel
+You need Rust stable, Node 24 and the Laravel CLI (see the [installation guide](https://laravel.com/rust/docs/installation)). Without the CLI, `cargo run -- <command>` works in place of `laravel <command>`.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+```bash
+cp .env.example .env && npm install
+laravel key:generate && laravel migrate && laravel db:seed
+laravel dev            # http://localhost:8000
+```
 
-## Code of Conduct
+Log in as `test@example.com` / `password`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Tests
 
-## Security Vulnerabilities
+```bash
+cargo test
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Docker
+
+The `Dockerfile` builds a production image that runs migrations on start and keeps its SQLite database and a generated app key in `storage/`.
+
+```bash
+docker build -t chirper-rust .
+docker run -p 8000:8000 -v chirper-rust:/app/storage chirper-rust
+```
+
+Then open http://localhost:8000 and register an account; the image doesn't seed any data.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+The app code is MIT, like the rest of the repo. [LICENSE.md](LICENSE.md) is the license the Laravel for Rust starter ships with.
