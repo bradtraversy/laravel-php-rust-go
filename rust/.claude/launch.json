@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "chirper",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-lc", "cd $HOME/Code/Sandbox/laravel-php-rust-go/rust && PATH=$HOME/.laravel/bin:$PATH laravel dev"],
+      "port": 8000
+    }
+  ]
+}
