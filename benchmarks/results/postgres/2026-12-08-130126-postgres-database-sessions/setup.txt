@@ -1,0 +1,9 @@
+date: 2026-12-08T13:01:26-05:00
+host: AMD Ryzen 9 9900X 12-Core Processor, 24 threads
+app cpus: 2,3, memory: 512m, load cpus: 8-15
+duration: 20s, connections: 50, rounds: 3, session driver: database
+database: postgres, postgres:18 on cpus 4,5 with 1 GB, default settings
+rust: chirper-rust-pg:bench sha256:ebb3df265dda30b24c7eda8d5c5d8abbd8ece80637c81751785f771b15cdb5fd
+go: chirper-go-pg:bench sha256:bf815485e93575b6c1b9be69944a5b72c458e67ba331372af668ecb1454f0c30
+php: chirper-php-pg:bench sha256:d595804113df49c655b2abb8140a663e03a68718fa1a1ffafeff8a5ccdb24837
+php-octane: chirper-php-octane-pg:bench sha256:78c2949e97fe2fa781647a675c4dac34298891b5896eccdc129bbcc229674e49
