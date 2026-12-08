@@ -1,5 +1,5 @@
 import '../css/app.css';
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 
 void createInertiaApp({
     serverHead: true,
@@ -7,3 +7,10 @@ void createInertiaApp({
         color: '#F53003',
     },
 });
+
+if (import.meta.env.DEV && typeof document !== 'undefined') {
+    document.addEventListener('laravel:restarted', (event) => {
+        event.preventDefault();
+        router.reload();
+    });
+}
