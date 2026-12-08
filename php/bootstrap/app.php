@@ -38,9 +38,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
-            $message = $status < 500 && $exception->getMessage() !== ''
-                ? $exception->getMessage()
-                : Response::$statusTexts[$status] ?? 'Error';
+            // Like Laravel's error views, only a 403 shows its own message; others can name models.
+            $message = match (true) {
+                $status === 403 && $exception->getMessage() !== '' => $exception->getMessage(),
+                $status === 419 => 'Page Expired',
+                $status === 500 => 'Server Error',
+                default => Response::$statusTexts[$status] ?? 'Error',
+            };
 
             return Inertia::render('Error', ['error' => ['status' => $status, 'message' => $message]])
                 ->toResponse($request)
