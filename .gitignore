@@ -1,0 +1,43 @@
+# Secrets and local environment (each app keeps its own .env.example)
+.env
+.env.*
+!.env.example
+*.key
+auth.json
+
+# Node and Vite (all three apps)
+node_modules/
+.vite/
+public/build/
+public/hot
+bootstrap/ssr/
+
+# Rust
+target/
+.cargo/config.local.toml
+
+# PHP
+vendor/
+.phpunit.result.cache
+.phpunit.cache/
+storage/*.key
+
+# Go
+*.exe
+*.test
+*.out
+/go/bin/
+/go/tmp/
+
+# Local databases and logs
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.log
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
