@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/blank-react-starter-kit",
+    "name": "bradtraversy/laravel-php-chirper",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "Chirper built with Laravel (PHP), Inertia and React, one of three matching apps.",
     "keywords": [
         "laravel",
         "framework"
