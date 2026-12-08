@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/chirps"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
 	"app/handlers/welcome"
@@ -25,6 +26,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy)
+
+		route.Get("/chirps", chirps.Index).Name("home")
+		route.Post("/chirps", chirps.Store)
+		route.Put("/chirps/{chirp}", chirps.Update)
+		route.Delete("/chirps/{chirp}", chirps.Destroy)
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {
