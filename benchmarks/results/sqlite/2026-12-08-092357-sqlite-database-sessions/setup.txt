@@ -1,0 +1,8 @@
+date: 2026-12-08T09:23:57-05:00
+host: AMD Ryzen 9 9900X 12-Core Processor, 24 threads
+app cpus: 2,3, memory: 512m, load cpus: 8-15
+duration: 20s, connections: 50, rounds: 3, session driver: database
+rust: chirper-rust:bench sha256:70ac859fa259c9f6a160cb16b94762c344c2eef46aaec56c1ace077689778795
+go: chirper-go:bench sha256:a6d2b6b47c2d622ebdbe23ec18fe97ad353bf814b21ae3b8db30a1248c7a3399
+php: chirper-php:bench sha256:d5d3ca5e927508a477b7d078d32fdaa3038ea055a1aa0a5c2665d003950415a9
+php-octane: chirper-php-octane:bench sha256:06e490ad24800102ef4da2b1b49ceae35919f6c998e8ffec98f69c8e3bc58331
