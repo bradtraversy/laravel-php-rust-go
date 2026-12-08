@@ -46,6 +46,16 @@ go test ./...
 
 The PHP and Go commands are filled in by their build PRs; check each app's own README if they differ.
 
+### Using Postgres instead of SQLite
+
+All three apps default to SQLite and also include the Postgres driver. Create an empty database, point the app at it in `.env`, then migrate and seed as above:
+
+- Rust: `DB_CONNECTION=postgres` and `DATABASE_URL=postgres://postgres@127.0.0.1/chirper`
+- PHP: `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_DATABASE=chirper`, `DB_USERNAME=postgres`, `DB_PASSWORD=`
+- Go: `DATABASE_URL=postgres://postgres@127.0.0.1/chirper` (the driver follows the URL scheme)
+
+PHP needs the `pdo_pgsql` extension. The Docker images in each app folder include it.
+
 ## The spec
 
 [SPEC.md](SPEC.md) is the contract: routes, models, migrations, validation messages, the safe feed shape, shared props, the test list, seed data, the frontend files every app shares, and what each piece is called in each framework.
