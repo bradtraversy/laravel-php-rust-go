@@ -43,7 +43,7 @@ func (f *EditChirp) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Message, rule.Required, rule.Max(255)))
 }
 
-// FeedChirp is what the feed shows for each chirp, so other users' emails never reach the browser.
+// FeedChirp is what the feed shows for each chirp: the message and its author's id and name.
 type FeedChirp struct {
 	ID        int64     `json:"id"`
 	Message   string    `json:"message"`

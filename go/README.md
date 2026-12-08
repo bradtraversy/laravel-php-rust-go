@@ -1,34 +1,54 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Chirper in Laravel for Go
 
-## About Laravel
+The Laravel for Go version of Chirper (module `go.laravel.com` v0.2.0, beta), with React + Inertia + TypeScript + Tailwind pages. It's one of three matching apps in this repo; see the [root README](../README.md) for the others and [SPEC.md](../SPEC.md) for how they line up.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Where things are
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+```
+bootstrap/app.go                    app options, middleware, drivers and shared Inertia props
+routes/web.go                       web routes
+handlers/                           chirps, registrations, sessions, welcome
+models/                             User and Chirp, with the chirp abilities
+database/migrations/                users, sessions, cache, jobs and chirps tables
+database/factories/                 user and chirp factories
+database/seeders/                   a test user plus four more, two chirps each
+resources/js/pages/                 the React pages, shared with php/ and rust/
+tests/feature/                      feature tests
+```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Running it
 
-## Learning Laravel
+You need Go 1.27+, Node 24 and the Laravel CLI (see the [installation guide](https://laravel.com/go/docs/installation)). Without the CLI, `go run . <command>` works in place of `laravel <command>`.
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+```bash
+cp .env.example .env && npm install
+laravel key:generate && laravel migrate && laravel db:seed
+laravel dev            # http://localhost:8002
+```
 
-## Code of Conduct
+Log in as `test@example.com` / `password`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+The welcome page and `/api/version` say `0.1.0`. That's a bug in `go.laravel.com` v0.2.0, whose version constant was never bumped.
 
-## Security Vulnerabilities
+## Tests
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+The tests read `APP_KEY` from `.env`, so run the setup above first.
+
+```bash
+go test ./...
+```
+
+## Docker
+
+The `Dockerfile` builds a production image that runs migrations on start and keeps its SQLite database and a generated app key in `storage/`.
+
+```bash
+docker build -t chirper-go .
+docker run -p 8002:8002 -v chirper-go:/app/storage chirper-go
+```
+
+Then open http://localhost:8002 and register an account; the image doesn't seed any data.
 
 ## License
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+The app code is MIT, like the rest of the repo. [LICENSE.md](LICENSE.md) is the license the Laravel for Go starter ships with.
