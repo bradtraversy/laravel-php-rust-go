@@ -6,10 +6,6 @@ Users register, log in, post chirps of up to 255 characters, and edit or delete 
 
 This is the companion repo for the video: VIDEO LINK COMING SOON.
 
-## The email leak
-
-Every framework here hides the password hash when a user is serialized, so it's tempting to pass the chirps and their `user` relation straight to the page. But none of them can know that email addresses are private on this page. Do that and every author's email ends up in the page's JSON, readable by anyone in devtools. So each app maps chirps to a small `FeedChirp` shape that carries only the author's `id` and `name`, and each has a test, `the_feed_shows_authors_without_their_emails`, that fails if an email gets through.
-
 ## Layout
 
 ```
