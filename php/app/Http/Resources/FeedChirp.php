@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * What the feed shows for each chirp, so other users' emails never reach the browser.
+ * What the feed shows for each chirp: the message and its author's id and name.
  *
  * @mixin Chirp
  */
