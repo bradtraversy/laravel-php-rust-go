@@ -6,7 +6,7 @@ This file is the shared contract all three follow, plus a table of what each pie
 
 ## Behavior in one paragraph
 
-Guests see a welcome page and can register or log in. Logged-in users see one shared feed of every chirp, newest first, can post a chirp of at most 255 characters, and can edit or delete only their own chirps. The feed never sends another user's email address to the browser: each chirp carries only its author's `id` and `name`.
+Guests see a welcome page and can register or log in. Logged-in users see one shared feed of every chirp, newest first, can post a chirp of at most 255 characters, and can edit or delete only their own chirps. Each chirp in the feed carries only its author's `id` and `name`.
 
 ## Routes
 
@@ -74,8 +74,8 @@ Each app also has its framework's standard cache, jobs and failed-jobs tables (R
 `User` (`rust/src/models/user.rs`)
 
 - Fields: `id`, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `created_at`, `updated_at`.
-- `password` and `remember_token` never serialize (Rust: `#[serde(skip)]`; PHP: `#[Hidden]`; Go: `json:"-"`). All three frameworks hide the password.
-- `email` does serialize. That's correct for the logged-in user's own `user` shared prop, and it's exactly why the feed needs its own shape (see "The feed").
+- `password` and `remember_token` never serialize (Rust: `#[serde(skip)]`; PHP: `#[Hidden]`; Go: `json:"-"`).
+- `email` serializes, for the logged-in user's own `user` shared prop. The feed uses its own shape (see "The feed").
 - Relationship: `chirps` has many `Chirp`.
 - Factory: random name, unique random email, `email_verified_at` now, password `password`. Plus an `unverified` state that sets `email_verified_at` to null.
 
@@ -142,8 +142,6 @@ Registration: create the user, log them in, redirect to `/chirps`.
 
 ## The feed
 
-### The safe feed every app ships
-
 `GET /chirps` renders `Chirps/Index` with a `chirps` prop: every chirp, eager-loading its author in one query, ordered by `created_at` descending then `id` descending. Each item has exactly this shape:
 
 ```json
@@ -163,12 +161,6 @@ Every app calls this shape `FeedChirp`:
 - Go: `FeedChirp` and `Author` structs with JSON tags, built from the loaded chirps.
 
 Timestamps: the page only needs strings that `new Date()` can parse, plus `created_at !== updated_at` to show "edited". Each app uses its framework's default ISO 8601 serialization, so the fractional seconds differ.
-
-### Why not pass the models straight through
-
-The obvious first version passes the models straight to the page, for example `Chirp::with('user')->latest()->get()` in PHP or the Rust `Chirp` model with its `user` relation loaded. Each chirp then carries a `user` object with `email`, `email_verified_at` and timestamps. The password and remember token are still hidden in all three, and that's the twist: every framework hid the password, but none of them could know the email is private on this page. Anyone could read every author's email in the page's JSON (the `data-page` attribute or the Inertia XHR response).
-
-That naive version isn't in this repo. The test `the_feed_shows_authors_without_their_emails` fails against it.
 
 ## Inertia
 
@@ -296,7 +288,7 @@ Rust entries come from the `laravel-rust` 0.1.3 crate, PHP entries from Laravel 
 | Relationships | `#[has_many] HasMany<Chirp>`, `#[belongs_to] BelongsTo<User>` | `hasMany(Chirp::class)`, `belongsTo(User::class)` | `model:"has_many"`, `model:"belongs_to"` tags |
 | Eager load + order | `Chirp::query().with(Chirp::user).order_by(...)` | `Chirp::with('user')->latest()->latest('id')->get()` | `model.Query[models.Chirp]().With("user").OrderByDesc("created_at").OrderByDesc("id").Get(r)` |
 | Create through relation | `create!(user.chirps() { ..input })` | `$request->user()->chirps()->create($validated)` | `model.CreateRelated(r, user, "chirps", &chirp)` |
-| Safe feed type | `FeedChirp` + `Author` structs, `From<Chirp>` | `FeedChirp` JSON resource | `FeedChirp` + `Author` structs |
+| Feed item type | `FeedChirp` + `Author` structs, `From<Chirp>` | `FeedChirp` JSON resource | `FeedChirp` + `Author` structs |
 | Policy | `ChirpPolicy` with `#[policy]` in `models/chirp.rs`; `EditChirp` authorizes with `#[validate(authorize(ChirpPolicy::update, route("chirp")))]` before validation, `destroy` calls `user.authorize(ChirpPolicy::delete, &chirp)` | `app/Policies/ChirpPolicy.php` (auto-discovered), `UpdateChirpRequest::authorize()` runs `can('update', ...)` before validation, `Gate::authorize('delete', $chirp)` in `destroy` | ability funcs `UpdateChirp` / `DeleteChirp` in `models/chirp.go`; `EditChirp.Authorize` runs `auth.Authorize(r, models.UpdateChirp(&chirp))` before validation, `Destroy` runs `auth.Authorize(r, models.DeleteChirp(&chirp))` |
 | Migrations | Rust fns in `database/migrations/*.rs` | PHP classes in `database/migrations/*.php` | Go fns in `database/migrations/*.go`, listed in `migrations.All` |
 | Factories | `#[factory]` in the model file | `database/factories/{User,Chirp}Factory.php` | `database/factories/{user,chirp}.go`, `factory.New(...)`, chirps `.For("user", User)` |
