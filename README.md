@@ -28,7 +28,7 @@ benchmarks/  load tests and build timings
 - Go app: Go 1.27+.
 - The Laravel CLI for the Rust and Go apps (see the [Laravel for Rust](https://laravel.com/rust/docs/installation) and [Laravel for Go](https://laravel.com/go/docs/installation) installation guides). Without it, `cargo run -- <command>` and `go run . <command>` work in place of `laravel <command>`.
 
-All three use SQLite, so there's no database server to set up.
+All three use SQLite by default, so there's no database server to set up. Postgres works too; see [Using Postgres](#using-postgres-instead-of-sqlite).
 
 ## Running each app
 
@@ -57,6 +57,16 @@ cd go && cp .env.example .env && npm install
 laravel key:generate && laravel migrate && laravel db:seed
 laravel dev            # http://localhost:8002
 ```
+
+## Using Postgres instead of SQLite
+
+Each app also includes the Postgres driver. Create an empty database, point the app at it in `.env`, then migrate and seed as above:
+
+- PHP: `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_DATABASE=chirper`, `DB_USERNAME=postgres`, `DB_PASSWORD=`
+- Rust: `DB_CONNECTION=postgres` and `DATABASE_URL=postgres://postgres@127.0.0.1/chirper`
+- Go: `DATABASE_URL=postgres://postgres@127.0.0.1/chirper` (the driver follows the URL scheme)
+
+PHP needs the `pdo_pgsql` extension. The Docker images in each app folder include it.
 
 ## Running the tests
 

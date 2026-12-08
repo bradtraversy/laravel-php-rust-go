@@ -20,6 +20,8 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            // Behind a TLS proxy on a Docker network, so redirects keep the browser's https.
+            middleware.trust_proxies(["10.0.0.0/8", "172.16.0.0/12"]);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
