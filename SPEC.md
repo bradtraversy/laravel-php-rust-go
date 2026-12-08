@@ -271,45 +271,46 @@ Naming per stack:
 
 ## What each piece is called
 
-Rust and Go entries were read from the installed `laravel-rust` 0.1.3 crate and the `laravel/go` v0.2.0 starter plus `laravel/go-framework` docs at v0.2.0. PHP entries come from the Laravel 13 docs and the blank React starter kit. Anything marked "to confirm in build" wasn't verified in running code yet; the build session fills it in.
+Rust entries were read from the installed `laravel-rust` 0.1.3 crate. Go entries come from the running `go/` app on `go.laravel.com` v0.2.0. PHP entries come from the Laravel 13 docs and the blank React starter kit. Anything marked "to confirm in build" wasn't verified in running code yet; the build session fills it in.
 
 | Piece | Laravel for Rust | Laravel (PHP) | Laravel for Go |
 | --- | --- | --- | --- |
-| Version used | `laravel-rust` 0.1.3 | `laravel/framework` 13.x (13.45.0 latest) | `go.laravel.com` v0.2.0 |
+| Version used | `laravel-rust` 0.1.3 | `laravel/framework` 13.x (13.45.0 latest) | `go.laravel.com` v0.2.0 (its `laravel.Version` still reports `0.1.0`) |
 | App bootstrap | `src/app.rs`, `Application::configure()` | `bootstrap/app.php`, `Application::configure()` | `bootstrap/app.go`, `Options()` |
 | Web routes file | `src/routes/web.rs` | `routes/web.php` | `routes/web.go` |
 | Route definition | `route.get("/chirps", chirps::index)` | `Route::get('/chirps', [ChirpController::class, 'index'])` | `route.Get("/chirps", chirps.Index)` |
-| Guest group | `route.middleware(RedirectIfAuthenticated).group(...)` | `Route::middleware('guest')->group(...)` | `route.Middleware(auth.RedirectIfAuthenticated{}).Group(...)` |
-| Auth group | `route.middleware(Authenticate).group(...)` | `Route::middleware('auth')->group(...)` | `route.Middleware(auth.Authenticate{}).Group(...)` |
+| Guest group | `route.middleware(RedirectIfAuthenticated).group(...)` | `Route::middleware('guest')->group(...)` | `route.Middleware(auth.RedirectIfAuthenticated{}).Group(...)`, sends users to the route named `home` |
+| Auth group | `route.middleware(Authenticate).group(...)` | `Route::middleware('auth')->group(...)` | `route.Middleware(auth.Authenticate{}).Group(...)`, sends guests to the route named `login` |
+| Auth pages | `#[laravel::auth::page(home)]`, `#[laravel::auth::page(login)]` | `redirectUsersTo('/chirps')`, route named `login` | `route.Get("/chirps", chirps.Index).Name("home")`, `route.Get("/login", sessions.Create).Name("login")` |
 | Handlers | `src/http/handlers/{chirps,registrations,sessions,welcome}.rs` | `app/Http/Controllers/{Chirp,Registration,Session,Welcome}Controller.php` (to confirm in build: single-action or resource controllers) | `handlers/{chirps,registrations,sessions,welcome}/` packages, funcs `Index`, `Store`, ... |
 | Route model binding | handler arg `chirp: Chirp` | `Chirp $chirp` type-hint | `model.FromRoute[models.Chirp](r, "chirp")` |
-| Validated input | `#[laravel::input] struct NewChirp` + `Valid<NewChirp>` | `StoreChirpRequest` FormRequest (or `$request->validate([...])`, to confirm in build) | `type NewChirp struct` with `Rules()` + `r.Validate[NewChirp]()` |
+| Validated input | `#[laravel::input] struct NewChirp` + `Valid<NewChirp>` | `StoreChirpRequest` FormRequest (or `$request->validate([...])`, to confirm in build) | `type NewChirp struct` with `Rules()` and `Authorize(r)` + `r.Validate[NewChirp]()` |
 | Rules syntax | `#[validate(required, max_length(255))]` | `['required', 'string', 'max:255']` | `rule.Field(&f.Message, rule.Required, rule.Max(255))` |
 | Lowercase email | `#[transform(lowercase)]` | `prepareForValidation()` merging `Str::lower($this->email)` | struct tag `transform:"lowercase"` |
-| Unique email | `unique(User::email)` | `unique:users,email` | `model.Unique[models.User]()` (to confirm in build: column argument) |
-| Password rule | `password` (min 8 default) + `confirmed` | `Password::default()` (min 8 default) + `confirmed` | `rule.Password` + `rule.Confirmed` |
+| Unique email | `unique(User::email)` | `unique:users,email` | `model.Unique[models.User]()` (no column argument: it defaults to the field's name, `email`) |
+| Password rule | `password` (min 8 default) + `confirmed` | `Password::default()` (min 8 default) + `confirmed` | `rule.Password` (min 8 default) + `hash.Password` (bcrypt's 72-byte cap) + `rule.Confirmed` |
 | Validation failure | automatic redirect back with errors | automatic redirect back with errors | `return web.Fail(err)` |
 | Models | `src/models/{user,chirp}.rs`, `#[model] struct` | `app/Models/{User,Chirp}.php`, Eloquent | `models/{user,chirp}.go`, plain structs |
 | Hide password | `#[serde(skip)]` | `#[Hidden(['password', 'remember_token'])]` | `json:"-"` |
 | Relationships | `#[has_many] HasMany<Chirp>`, `#[belongs_to] BelongsTo<User>` | `hasMany(Chirp::class)`, `belongsTo(User::class)` | `model:"has_many"`, `model:"belongs_to"` tags |
-| Eager load + order | `Chirp::query().with(Chirp::user).order_by(...)` | `Chirp::with('user')->latest()->latest('id')->get()` | `model.Query[models.Chirp]().With("user").Latest("created_at")...` (to confirm in build: secondary `id` order) |
-| Create through relation | `create!(user.chirps() { ..input })` | `$request->user()->chirps()->create($validated)` | `model.Create(r, &chirp)` with `UserID` set (to confirm in build) |
+| Eager load + order | `Chirp::query().with(Chirp::user).order_by(...)` | `Chirp::with('user')->latest()->latest('id')->get()` | `model.Query[models.Chirp]().With("user").OrderByDesc("created_at").OrderByDesc("id").Get(r)` |
+| Create through relation | `create!(user.chirps() { ..input })` | `$request->user()->chirps()->create($validated)` | `model.CreateRelated(r, user, "chirps", &chirp)` |
 | Safe feed type | `FeedChirp` + `Author` structs, `From<Chirp>` | `FeedChirp` JSON resource | `FeedChirp` + `Author` structs |
-| Policy | `ChirpPolicy` with `#[policy]` in `models/chirp.rs` | `app/Policies/ChirpPolicy.php`, `Gate::authorize(...)` | ability funcs `UpdateChirp` / `DeleteChirp` in `models/chirp.go`, `auth.Authorize(r, ...)` |
+| Policy | `ChirpPolicy` with `#[policy]` in `models/chirp.rs` | `app/Policies/ChirpPolicy.php`, `Gate::authorize(...)` | ability funcs `UpdateChirp` / `DeleteChirp` in `models/chirp.go`; `EditChirp.Authorize` runs `auth.Authorize(r, models.UpdateChirp(&chirp))` before validation, `Destroy` runs `auth.Authorize(r, models.DeleteChirp(&chirp))` |
 | Migrations | Rust fns in `database/migrations/*.rs` | PHP classes in `database/migrations/*.php` | Go fns in `database/migrations/*.go`, listed in `migrations.All` |
-| Factories | `#[factory]` in the model file | `database/factories/{User,Chirp}Factory.php` | `database/factories/*.go`, `factory.New(...)` |
-| Seeder | `database/seeders/mod.rs`, `#[seeder(default)]` | `database/seeders/DatabaseSeeder.php` | `database/seeders/seeders.go` |
-| Login | `auth.attempt(email, password).remember(..)` | `Auth::attempt($credentials, $remember)` | `auth.Attempt(r, email, password, remember)` |
-| Rate limit | `rate_limit::check / hit / clear` with `Limit::per_minute(5)` | `RateLimiter::tooManyAttempts / hit / clear` | `rate.Check / Hit / Clear` with `rate.PerMinute(5)` |
+| Factories | `#[factory]` in the model file | `database/factories/{User,Chirp}Factory.php` | `database/factories/{user,chirp}.go`, `factory.New(...)`, chirps `.For("user", User)` |
+| Seeder | `database/seeders/mod.rs`, `#[seeder(default)]` | `database/seeders/DatabaseSeeder.php` | `database/seeders/seeders.go`, `WithoutEvents: true` |
+| Login | `auth.attempt(email, password).remember(..)` | `Auth::attempt($credentials, $remember)` | `auth.Attempt(r, email, password, remember)`, then `auth.RedirectIntended("/chirps")` |
+| Rate limit | `rate_limit::check / hit / clear` with `Limit::per_minute(5)` | `RateLimiter::tooManyAttempts / hit / clear` | `rate.Check / Hit / Clear` with `rate.PerMinute(5)`; a failed `Check` passed to `web.Fail` is a 429 |
 | Logout | `auth.logout()` + `inertia.clear_history()` | `Auth::logout()`, session invalidate + regenerate token, `Inertia::clearHistory()` | `auth.Logout(r)` + `inertia.ClearHistory(r)` |
-| Shared props | `HandleInertiaRequests::share` | `HandleInertiaRequests::share` | `share` func in `bootstrap/app.go` |
+| Shared props | `HandleInertiaRequests::share` | `HandleInertiaRequests::share` | `share` func in `bootstrap/app.go`, `"user": models.CurrentUser(r)` |
 | Error page | `error_page()` returns `"Error"` | exception handler `respond()` rendering `Error` (to confirm in build) | `inertia.Middleware{ErrorPage: "Error"}` |
 | Root template | `resources/views/app.html` | `resources/views/app.blade.php` | `resources/views/app.html` |
 | Tests | `tests/*.rs`, `#[laravel::test]` | `tests/Feature/*Test.php`, PHPUnit | `tests/feature/*_test.go`, `tests.New(t)` |
 | Acting as a user | `.acting_as(&user)` | `->actingAs($user)` | `client.ActingAs(&user)` |
 | Run tests | `cargo test` | `php artisan test` | `go test ./...` |
-| Dev server | `laravel dev` (port 8000) | `composer run dev` | `laravel dev` (`SERVER_PORT`, default 8000) |
-| Migrate / seed | `laravel migrate`, `laravel db:seed` | `php artisan migrate --seed` | `laravel migrate`, `laravel db:seed` |
+| Dev server | `laravel dev` (port 8000) | `composer run dev` | `laravel dev` (`SERVER_PORT=8002` in `.env`, default 8000) |
+| Migrate / seed | `laravel migrate`, `laravel db:seed` | `php artisan migrate --seed` | `laravel migrate`, `laravel db:seed` (the Laravel CLI 0.3.0 runs Go app commands) |
 
 ## Toolchain and setup for each build session
 
@@ -348,7 +349,7 @@ export PATH="$HOME/.local/go/bin:$HOME/go/bin:$PATH"
 go version   # go1.27.4 linux/amd64
 ```
 
-The Laravel for Go starter's `go.mod` says `go 1.27` and requires `go.laravel.com v0.2.0`; pin that version. Scaffold with `laravel new go --go` from the repo root after `git rm go/.gitkeep && rmdir go` (the CLI creates the folder, writes `.env` and `APP_KEY`, runs `npm install` and compiles). If `laravel new` fails, clone `https://github.com/laravel/go` at tag `v0.2.0` into `go/` without its `.git`. Switch the database to SQLite: replace the Postgres driver with `go.laravel.com/db/sqlite` in `bootstrap/app.go`, run `go mod tidy`, and set `DATABASE_URL` to a SQLite file under `storage/` (the exact URL format is "to confirm in build"; the docs show `sqlite:storage/database.sqlite`). Read the framework docs that ship with the module through `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh` rather than guessing APIs. The starter has no auth pages or handlers; write register, login and logout from `docs/authentication.md`. The `dev` script uses `air` for hot reload; install it per the starter's README if `laravel dev` asks for it.
+The Laravel for Go starter's `go.mod` says `go 1.27` and requires `go.laravel.com v0.2.0`; pin that version. The Laravel CLI 0.3.0 has no `--go` option for `laravel new`, so clone the starter instead: from the repo root, `git rm go/.gitkeep && rmdir go`, then `git clone --depth 1 --branch v0.2.0 https://github.com/laravel/go go && rm -rf go/.git`. Switch the database to SQLite: replace `go.laravel.com/db/postgres` and `postgres.Driver` with `go.laravel.com/db/sqlite` and `sqlite.Driver` in `bootstrap/app.go`, run `go mod tidy`, and set `DATABASE_URL=sqlite:storage/database.sqlite` (relative to the app folder; Laravel creates the file). Tests read `DATABASE_URL` from `.env` and give each test its own in-memory SQLite database, so copy `.env.example` to `.env` and run `laravel key:generate` before `go test ./...`. Read the framework docs that ship with the module through `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh` rather than guessing APIs. The starter has no auth pages or handlers; register, login and logout follow `docs/authentication.md`. The `dev` script runs `air` through `go run`, so it needs no separate install.
 
 ## Deployment (later, not now)
 
@@ -363,3 +364,10 @@ All three apps will be deployed privately to Coolify on trav-hub under `*.stagin
 Each build PR appends what it couldn't match here, one line each.
 
 - Rust: login throttling returns 429 rather than a validation error.
+- Go: login throttling returns 429 too, like Rust (the `rate.Check` error goes straight to `web.Fail`).
+- Go: the welcome page and `/api/version` show `0.1.0`, because `go.laravel.com` v0.2.0's `laravel.Version` constant was never bumped.
+- Go: timestamps serialize as RFC 3339 with microseconds (`2026-12-08T01:12:25.676202Z`).
+- Go: the API test is `TestTheAPIReportsLaravelsVersion`, keeping Go's `API` initialism from the starter.
+- Go: `app.css` drops the starter's `@source inline(...)` line, which only listed classes for the framework's pagination views that this app doesn't use.
+- Go: the root template and `vite.config.ts` stay as the starter ships them (a favicon link; `app.css` listed as a Vite input with `refresh: false`).
+- Go: `AppLayout.tsx` shows 🐹 and `Welcome.tsx` says "Laravel for Go" and links to the Go docs; every other shared file is byte-identical to `rust/`, including Rust's red welcome terrain in place of the starter's olive one.
