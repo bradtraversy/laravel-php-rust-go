@@ -1,0 +1,17 @@
+*
+!.cargo/config.toml
+!.gitignore
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!src
+!database
+!resources
+!public
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!docker
+public/build
+public/hot
