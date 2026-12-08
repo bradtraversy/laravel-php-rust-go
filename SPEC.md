@@ -33,7 +33,7 @@ Details that matter:
 - `guest` is Rust's `RedirectIfAuthenticated`: a logged-in user hitting `/login` or `/register` goes to the home page, `/chirps`.
 - `auth` is Rust's `Authenticate`: a guest hitting an auth route is redirected to `/login`, and after logging in is sent back to the page they wanted (`Redirect::intended`).
 - `{chirp}` is route model binding by `id`. A missing chirp is a 404.
-- Rust marks `/chirps` as the auth "home" page and `/login` as the auth "login" page with `#[laravel::auth::page(home)]` and `#[laravel::auth::page(login)]`. In PHP that's the default `/login` route name plus `redirectUsersTo('/chirps')`; in Go use whatever the framework offers.
+- Rust marks `/chirps` as the auth "home" page and `/login` as the auth "login" page with `#[laravel::auth::page(home)]` and `#[laravel::auth::page(login)]`. In PHP that's `redirectGuestsTo('/login')` and `redirectUsersTo('/chirps')` in `bootstrap/app.php`, so no route names are needed; in Go use whatever the framework offers.
 - No route names are used by the frontend. The pages hard-code paths (`/chirps`, `/login`, ...), so don't add Ziggy, Wayfinder or generated route helpers to the shared pages.
 
 ## Data model
@@ -225,7 +225,7 @@ What can't be byte-identical, by design:
 ### How each app takes the pages
 
 - Rust (`rust/`): source of truth. Root template `resources/views/app.html`, shared props in `src/http/middleware/handle_inertia_requests.rs`.
-- PHP (`php/`): start from Laravel's blank React starter kit, which is Laravel 13 + Inertia v3 + React 19 + TypeScript + Tailwind 4 + Vite Plus with no auth UI and no Fortify: `laravel new php --php --react --no-authentication --phpunit --database=sqlite --npm --no-boost` (flags checked against `laravel new --help` with CLI 0.3.0; run it from the repo root after `git rm php/.gitkeep && rmdir php`, so it creates `php/` itself). Then delete the kit's `resources/js/pages/welcome.tsx`, its `components/`, `layouts/`, `hooks/`, `lib/` and `types/` folders, copy the shared files above in, and replace its `app.tsx` with Rust's. Remove Wayfinder (`@laravel/vite-plugin-wayfinder`, `laravel/wayfinder`, the `wayfinder()` Vite plugin and generated `resources/js/actions` / `routes`) since the shared pages use plain paths. Add `vgpu` and `@vgpu/wgsl` plus the `wgslVitePlugin()` for the welcome terrain. Root view stays `resources/views/app.blade.php` with `@viteReactRefresh`, `@vite(['resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])`, `<x-inertia::head>` and `<x-inertia::app />`. Rust's `app.tsx` passes `serverHead: true` to `createInertiaApp`; confirm in the build that inertia-laravel 3.x renders the head the way that option expects, and drop the option only if it doesn't (record it under Known differences). Set `INERTIA_SSR_ENABLED=false` in `phpunit.xml`.
+- PHP (`php/`): start from Laravel's blank React starter kit, which is Laravel 13 + Inertia v3 + React 19 + TypeScript + Tailwind 4 + Vite Plus with no auth UI and no Fortify: `laravel new php --php --react --no-authentication --phpunit --database=sqlite --npm --no-boost` (flags checked against `laravel new --help` with CLI 0.3.0; run it from the repo root after `git rm php/.gitkeep && rmdir php`, so it creates `php/` itself). Then delete the kit's `resources/js/pages/welcome.tsx`, its `components/`, `layouts/`, `hooks/`, `lib/` and `types/` folders, copy the shared files above in, and replace its `app.tsx` with Rust's. Remove Wayfinder (`@laravel/vite-plugin-wayfinder`, `laravel/wayfinder`, the `wayfinder()` Vite plugin and generated `resources/js/actions` / `routes`) since the shared pages use plain paths. Add `vgpu` and `@vgpu/wgsl` plus the `wgslVitePlugin()` for the welcome terrain. Root view stays `resources/views/app.blade.php` with `@viteReactRefresh`, `@vite(['resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])`, `<x-inertia::head>` and `<x-inertia::app />`. Rust's `app.tsx` passes `serverHead: true` to `createInertiaApp`, which reads a `head` page prop that Laravel for Rust's head manager sends. inertia-laravel 3.8 sends no `head` prop, so in PHP the option is a harmless no-op; it stays so `app.tsx` is byte-identical, and titles come from each page's `<Head>` with the Blade `<title>` as the first-load default. Set `INERTIA_SSR_ENABLED=false` in `phpunit.xml`.
 - Go (`go/`): the v0.2.0 starter already ships the same stack (Inertia v3, React 19, TypeScript, Tailwind 4, Vite Plus, `vgpu`), with only `Welcome` and `Error` pages and no auth UI. Copy the shared files over its `resources/js` and `resources/css/app.css`. Keep its `resources/views/app.html` (Go `html/template`: `{{viteReactRefresh}}`, `{{vite ...}}`, `{{.Head}}`, `{{.Body}}`) and `resources/resources.go`. Keep the starter's `@source inline(...)` line in `app.css` if its error page needs it.
 
 Shared props: PHP's kit and Go's docs both share the user as `auth.user`. All three apps must share it flat as `user`, because `AppLayout`, `Welcome` and `Chirps/Index` read `props.user`.
@@ -271,22 +271,22 @@ Naming per stack:
 
 ## What each piece is called
 
-Rust entries were read from the installed `laravel-rust` 0.1.3 crate. Go entries come from the running `go/` app on `go.laravel.com` v0.2.0. PHP entries come from the Laravel 13 docs and the blank React starter kit. Anything marked "to confirm in build" wasn't verified in running code yet; the build session fills it in.
+Rust entries were read from the installed `laravel-rust` 0.1.3 crate. PHP entries were confirmed in the `php/` build (Laravel 13.45.0, blank React starter kit). Go entries come from the running `go/` app on `go.laravel.com` v0.2.0. Anything marked "to confirm in build" wasn't verified in running code yet; the build session fills it in.
 
 | Piece | Laravel for Rust | Laravel (PHP) | Laravel for Go |
 | --- | --- | --- | --- |
-| Version used | `laravel-rust` 0.1.3 | `laravel/framework` 13.x (13.45.0 latest) | `go.laravel.com` v0.2.0 (its `laravel.Version` still reports `0.1.0`) |
+| Version used | `laravel-rust` 0.1.3 | `laravel/framework` 13.45.0, `inertiajs/inertia-laravel` 3.8.0, PHP 8.5 | `go.laravel.com` v0.2.0 (its `laravel.Version` still reports `0.1.0`) |
 | App bootstrap | `src/app.rs`, `Application::configure()` | `bootstrap/app.php`, `Application::configure()` | `bootstrap/app.go`, `Options()` |
 | Web routes file | `src/routes/web.rs` | `routes/web.php` | `routes/web.go` |
 | Route definition | `route.get("/chirps", chirps::index)` | `Route::get('/chirps', [ChirpController::class, 'index'])` | `route.Get("/chirps", chirps.Index)` |
 | Guest group | `route.middleware(RedirectIfAuthenticated).group(...)` | `Route::middleware('guest')->group(...)` | `route.Middleware(auth.RedirectIfAuthenticated{}).Group(...)`, sends users to the route named `home` |
 | Auth group | `route.middleware(Authenticate).group(...)` | `Route::middleware('auth')->group(...)` | `route.Middleware(auth.Authenticate{}).Group(...)`, sends guests to the route named `login` |
-| Auth pages | `#[laravel::auth::page(home)]`, `#[laravel::auth::page(login)]` | `redirectUsersTo('/chirps')`, route named `login` | `route.Get("/chirps", chirps.Index).Name("home")`, `route.Get("/login", sessions.Create).Name("login")` |
-| Handlers | `src/http/handlers/{chirps,registrations,sessions,welcome}.rs` | `app/Http/Controllers/{Chirp,Registration,Session,Welcome}Controller.php` (to confirm in build: single-action or resource controllers) | `handlers/{chirps,registrations,sessions,welcome}/` packages, funcs `Index`, `Store`, ... |
+| Auth pages | `#[laravel::auth::page(home)]`, `#[laravel::auth::page(login)]` | `redirectGuestsTo('/login')`, `redirectUsersTo('/chirps')` in `bootstrap/app.php`, no route names | `route.Get("/chirps", chirps.Index).Name("home")`, `route.Get("/login", sessions.Create).Name("login")` |
+| Handlers | `src/http/handlers/{chirps,registrations,sessions,welcome}.rs` | `app/Http/Controllers/{Chirp,Registration,Session,Welcome}Controller.php`, plain controllers with resource-style methods `index`, `store`, `update`, `destroy`, `create`, `show`, each route listed like Rust's | `handlers/{chirps,registrations,sessions,welcome}/` packages, funcs `Index`, `Store`, ... |
 | Route model binding | handler arg `chirp: Chirp` | `Chirp $chirp` type-hint | `model.FromRoute[models.Chirp](r, "chirp")` |
-| Validated input | `#[laravel::input] struct NewChirp` + `Valid<NewChirp>` | `StoreChirpRequest` FormRequest (or `$request->validate([...])`, to confirm in build) | `type NewChirp struct` with `Rules()` and `Authorize(r)` + `r.Validate[NewChirp]()` |
+| Validated input | `#[laravel::input] struct NewChirp` + `Valid<NewChirp>` | FormRequests in `app/Http/Requests/`: `StoreChirpRequest`, `UpdateChirpRequest`, `RegistrationRequest`, `LoginRequest` | `type NewChirp struct` with `Rules()` and `Authorize(r)` + `r.Validate[NewChirp]()` |
 | Rules syntax | `#[validate(required, max_length(255))]` | `['required', 'string', 'max:255']` | `rule.Field(&f.Message, rule.Required, rule.Max(255))` |
-| Lowercase email | `#[transform(lowercase)]` | `prepareForValidation()` merging `Str::lower($this->email)` | struct tag `transform:"lowercase"` |
+| Lowercase email | `#[transform(lowercase)]` | `prepareForValidation()` merging `$this->string('email')->lower()` | struct tag `transform:"lowercase"` |
 | Unique email | `unique(User::email)` | `unique:users,email` | `model.Unique[models.User]()` (no column argument: it defaults to the field's name, `email`) |
 | Password rule | `password` (min 8 default) + `confirmed` | `Password::default()` (min 8 default) + `confirmed` | `rule.Password` (min 8 default) + `hash.Password` (bcrypt's 72-byte cap) + `rule.Confirmed` |
 | Validation failure | automatic redirect back with errors | automatic redirect back with errors | `return web.Fail(err)` |
@@ -296,20 +296,20 @@ Rust entries were read from the installed `laravel-rust` 0.1.3 crate. Go entries
 | Eager load + order | `Chirp::query().with(Chirp::user).order_by(...)` | `Chirp::with('user')->latest()->latest('id')->get()` | `model.Query[models.Chirp]().With("user").OrderByDesc("created_at").OrderByDesc("id").Get(r)` |
 | Create through relation | `create!(user.chirps() { ..input })` | `$request->user()->chirps()->create($validated)` | `model.CreateRelated(r, user, "chirps", &chirp)` |
 | Safe feed type | `FeedChirp` + `Author` structs, `From<Chirp>` | `FeedChirp` JSON resource | `FeedChirp` + `Author` structs |
-| Policy | `ChirpPolicy` with `#[policy]` in `models/chirp.rs` | `app/Policies/ChirpPolicy.php`, `Gate::authorize(...)` | ability funcs `UpdateChirp` / `DeleteChirp` in `models/chirp.go`; `EditChirp.Authorize` runs `auth.Authorize(r, models.UpdateChirp(&chirp))` before validation, `Destroy` runs `auth.Authorize(r, models.DeleteChirp(&chirp))` |
+| Policy | `ChirpPolicy` with `#[policy]` in `models/chirp.rs` | `app/Policies/ChirpPolicy.php` (auto-discovered), `UpdateChirpRequest::authorize()` runs `can('update', ...)` before validation, `Gate::authorize('delete', $chirp)` in `destroy` | ability funcs `UpdateChirp` / `DeleteChirp` in `models/chirp.go`; `EditChirp.Authorize` runs `auth.Authorize(r, models.UpdateChirp(&chirp))` before validation, `Destroy` runs `auth.Authorize(r, models.DeleteChirp(&chirp))` |
 | Migrations | Rust fns in `database/migrations/*.rs` | PHP classes in `database/migrations/*.php` | Go fns in `database/migrations/*.go`, listed in `migrations.All` |
 | Factories | `#[factory]` in the model file | `database/factories/{User,Chirp}Factory.php` | `database/factories/{user,chirp}.go`, `factory.New(...)`, chirps `.For("user", User)` |
 | Seeder | `database/seeders/mod.rs`, `#[seeder(default)]` | `database/seeders/DatabaseSeeder.php` | `database/seeders/seeders.go`, `WithoutEvents: true` |
 | Login | `auth.attempt(email, password).remember(..)` | `Auth::attempt($credentials, $remember)` | `auth.Attempt(r, email, password, remember)`, then `auth.RedirectIntended("/chirps")` |
-| Rate limit | `rate_limit::check / hit / clear` with `Limit::per_minute(5)` | `RateLimiter::tooManyAttempts / hit / clear` | `rate.Check / Hit / Clear` with `rate.PerMinute(5)`; a failed `Check` passed to `web.Fail` is a 429 |
+| Rate limit | `rate_limit::check / hit / clear` with `Limit::per_minute(5)` | `RateLimiter::tooManyAttempts / hit / clear` in `SessionController::store` | `rate.Check / Hit / Clear` with `rate.PerMinute(5)`; a failed `Check` passed to `web.Fail` is a 429 |
 | Logout | `auth.logout()` + `inertia.clear_history()` | `Auth::logout()`, session invalidate + regenerate token, `Inertia::clearHistory()` | `auth.Logout(r)` + `inertia.ClearHistory(r)` |
 | Shared props | `HandleInertiaRequests::share` | `HandleInertiaRequests::share` | `share` func in `bootstrap/app.go`, `"user": models.CurrentUser(r)` |
-| Error page | `error_page()` returns `"Error"` | exception handler `respond()` rendering `Error` (to confirm in build) | `inertia.Middleware{ErrorPage: "Error"}` |
+| Error page | `error_page()` returns `"Error"` | `->withExceptions(...)->respond(...)` in `bootstrap/app.php` renders `Error` for 4xx, and for 5xx when `APP_DEBUG` is off | `inertia.Middleware{ErrorPage: "Error"}` |
 | Root template | `resources/views/app.html` | `resources/views/app.blade.php` | `resources/views/app.html` |
 | Tests | `tests/*.rs`, `#[laravel::test]` | `tests/Feature/*Test.php`, PHPUnit | `tests/feature/*_test.go`, `tests.New(t)` |
 | Acting as a user | `.acting_as(&user)` | `->actingAs($user)` | `client.ActingAs(&user)` |
-| Run tests | `cargo test` | `php artisan test` | `go test ./...` |
-| Dev server | `laravel dev` (port 8000) | `composer run dev` | `laravel dev` (`SERVER_PORT=8002` in `.env`, default 8000) |
+| Run tests | `cargo test` | `php artisan test` (`composer test` adds Pint and PHPStan) | `go test ./...` |
+| Dev server | `laravel dev` (port 8000) | `composer run dev` (`php artisan dev`, port 8001 from `SERVER_PORT` in `.env`) | `laravel dev` (`SERVER_PORT=8002` in `.env`, default 8000) |
 | Migrate / seed | `laravel migrate`, `laravel db:seed` | `php artisan migrate --seed` | `laravel migrate`, `laravel db:seed` (the Laravel CLI 0.3.0 runs Go app commands) |
 
 ## Toolchain and setup for each build session
@@ -364,6 +364,14 @@ All three apps will be deployed privately to Coolify on trav-hub under `*.stagin
 Each build PR appends what it couldn't match here, one line each.
 
 - Rust: login throttling returns 429 rather than a validation error.
+- PHP: login throttling is Breeze-style, a validation error on `email` ("Too many login attempts. Please try again in N seconds.") instead of a 429.
+- PHP: timestamps serialize with microseconds (`2026-12-08T01:14:01.000000Z`) instead of Rust's whole-second RFC 3339.
+- PHP: the first server-rendered `<title>` is `Chirper` from the Blade template, because `serverHead: true` has no `head` prop to read; each page's `<Head>` then sets it.
+- PHP: 5xx errors show Laravel's debug page while `APP_DEBUG=true`; the `Error` page covers 4xx always and 5xx with debug off.
+- PHP: the starter kit's production-only password defaults (min 12, mixed case, symbols, uncompromised) were removed so registration needs 8 characters in every environment, as in Rust.
+- PHP: the user factory keeps the skeleton's random `remember_token` and `safeEmail()`.
+- PHP: `vite.config.ts` lint ignores `vendor/**` instead of `target/**` and the formatter also ignores the starter's `.github/**` workflow files.
+- PHP: `package.json` drops `nodemon` and `concurrently` (only Rust's `dev` script uses them) and keeps the kit's optional `@laravel/multiplex`, which `php artisan dev` runs.
 - Go: login throttling returns 429 too, like Rust (the `rate.Check` error goes straight to `web.Fail`).
 - Go: the welcome page and `/api/version` show `0.1.0`, because `go.laravel.com` v0.2.0's `laravel.Version` constant was never bumped.
 - Go: timestamps serialize as RFC 3339 with microseconds (`2026-12-08T01:12:25.676202Z`).
