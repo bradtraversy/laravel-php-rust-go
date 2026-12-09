@@ -4,7 +4,7 @@ Load tests and build timings for the three Chirper apps, run on one machine in D
 
 ## Method
 
-`scripts/run.sh` starts one server at a time in its production image (the `Dockerfile` in each app folder), pinned to two CPUs with 512 MB of memory and a fresh database: SQLite by default, or with `DATABASE=postgres` a new Postgres 18 container on two CPUs of its own (default settings, 1 GB). The load generator, [oha](https://github.com/hatoo/oha), runs on separate CPUs. For each server it:
+`scripts/run.sh` starts one server at a time in its production image (the `Dockerfile` in each app folder), pinned to two CPUs with 512 MB of memory and a fresh database: SQLite by default, or with `DATABASE=postgres` a new Postgres 18 container on two CPUs of its own (default settings, 1 GB). The load generator, [oha](https://github.com/hatoo/oha), runs on separate CPUs, or with `LOAD_HOST` on another machine over the LAN. For each server it:
 
 1. Times a cold start: `docker run` until `/up` answers, including the migrations on an empty database.
 2. Reads idle memory.
@@ -13,6 +13,8 @@ Load tests and build timings for the three Chirper apps, run on one machine in D
 5. Holds the feed at a steady 50 requests per second and averages the CPU it uses.
 
 Each run has three rounds and the tables report medians. Every run is repeated with `SESSION_DRIVER=database` (how the apps ship, so each logged-in request also writes its session) and `SESSION_DRIVER=cookie` (the session lives in an encrypted cookie, so a page view only reads).
+
+By default every connection shares one logged-in user. With database sessions that makes all 50 connections rewrite the same session row, so they queue behind each other in a way real traffic from many users wouldn't. `SEPARATE_LOGINS=1` registers one user per connection and runs one single-connection oha per user (`scripts/load-many.sh`), merging their results with `scripts/merge_oha.py`; those p50 and p99 figures are request-weighted averages of the per-connection percentiles. The Postgres database-sessions run uses separate logins with the load generated from a second machine. The other runs use one shared login, with oha on CPUs 8 to 15, which include the hyperthread siblings of the app's CPUs 2 and 3.
 
 PHP runs twice: on FrankenPHP as a normal PHP server, and on FrankenPHP with Laravel Octane, which keeps the app booted between requests. Octane is added only in `scripts/php-octane.Dockerfile`; the PHP app itself doesn't depend on it.
 
@@ -32,7 +34,7 @@ Requests per second, medians of three rounds.
 |---|---:|---:|---:|---:|
 | Postgres, cookie sessions | 6,734 | 5,310 | 262 | 542 |
 | SQLite, cookie sessions | 5,868 | 4,475 | 371 | 524 |
-| Postgres, database sessions | 635 | 688 | 240 | 465 |
+| Postgres, database sessions | 3,080 | 2,968 | 232 | 464 |
 | SQLite, database sessions | 57 | 109 | 78 | 85 |
 
 ### Posting a chirp, `POST /chirps`
@@ -40,7 +42,7 @@ Requests per second, medians of three rounds.
 | Database and sessions | Rust | Go | PHP | PHP + Octane |
 |---|---:|---:|---:|---:|
 | Postgres, cookie sessions | 3,332 | 3,286 | 354 | 953 |
-| Postgres, database sessions | 396 | 463 | 290 | 365 |
+| Postgres, database sessions | 1,790 | 1,684 | 288 | 575 |
 | SQLite, cookie sessions | 61 | 176 | 83 | 98 |
 | SQLite, database sessions | 30 | 86 | 44 | 52 |
 
@@ -73,7 +75,7 @@ Dependencies were already downloaded, so cold means compiling everything from sc
 
 ## Reading the results
 
-- With database sessions, every logged-in request waits on a database write, and every app slows to a few hundred requests a second or less while its CPU stays mostly idle. On SQLite, which takes one write at a time, that's under 110 req/s for all of them.
+- With database sessions on Postgres, every logged-in request also waits on its session write. Rust and Go drop to about half their cookie-session throughput with CPU to spare, and PHP barely changes, so Rust and Go still serve about 6 to 7 times as many requests as PHP with Octane. On SQLite, which takes one write at a time, every app stays under 110 req/s.
 - The cookie-session runs show what each framework does with the same query and page. There, Rust and Go serve roughly 10 to 25 times as many requests as PHP, and Octane gives PHP up to about twice its normal throughput.
 - `GET /api/version` returns a few bytes of JSON with no session or database, so it measures little more than the HTTP server. Its numbers are in the raw results, but don't quote them as app performance.
 - This is one machine and a small app. Treat the numbers as a comparison of these three apps, not as a general ranking of the languages.
@@ -87,7 +89,7 @@ Dependencies were already downloaded, so cold means compiling everything from sc
 (cd php && docker build -t chirper-php-octane:bench -f ../benchmarks/scripts/php-octane.Dockerfile .)
 benchmarks/scripts/run.sh 3
 SESSION_DRIVER=cookie benchmarks/scripts/run.sh 3
-DATABASE=postgres benchmarks/scripts/run.sh 3
+SEPARATE_LOGINS=1 LOAD_HOST=<ssh host> TARGET_HOST=<this machine's LAN IP> DATABASE=postgres benchmarks/scripts/run.sh 3
 DATABASE=postgres SESSION_DRIVER=cookie benchmarks/scripts/run.sh 3
 benchmarks/scripts/build.sh
 ```

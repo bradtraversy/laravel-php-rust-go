@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Load-tests the four servers one at a time in Docker, pinned to the same CPUs and memory.
 # Usage: [SESSION_DRIVER=cookie] [DATABASE=postgres] benchmarks/scripts/run.sh [rounds]   (build the images first, see benchmarks/README.md)
+# SEPARATE_LOGINS=1 gives every connection its own logged-in user. LOAD_HOST=<ssh host> with TARGET_HOST=<this machine's LAN IP>
+# runs the load generator on another machine.
 set -euo pipefail
 
 ROUNDS=${1:-3}
@@ -15,6 +17,10 @@ DB_CPUS=${DB_CPUS:-4,5}
 POSTGRES_IMAGE=postgres:18
 HOST_PORT=18100
 NETWORK=bench-net
+SEPARATE_LOGINS=${SEPARATE_LOGINS:-0}
+LOAD_HOST=${LOAD_HOST:-}
+TARGET_HOST=${TARGET_HOST:-}
+REMOTE_DIR=.cache/chirper-bench
 
 APPS=(
     "rust chirper-rust:bench 8000"
@@ -39,10 +45,52 @@ NAMES=("Ada Lovelace" "Grace Hopper" "Alan Turing" "Linus Torvalds" "Margaret Ha
 
 OUT="$(dirname "$0")/../results/$DATABASE/$(date +%Y-%m-%d-%H%M%S)-$DATABASE-$SESSION_DRIVER-sessions"
 mkdir -p "$OUT"
-BASE="http://localhost:$HOST_PORT"
+BASE="http://${TARGET_HOST:-localhost}:$HOST_PORT"
 JAR="$OUT/cookies.txt"
+USERS="$OUT/users.tsv"
+SCRIPTS="$(dirname "$0")"
 
-load() { taskset -c "$LOAD_CPUS" oha --no-tui --wait-ongoing-requests-after-deadline --output-format json "$@"; }
+load() {
+    if [ -n "$LOAD_HOST" ]; then
+        ssh "$LOAD_HOST" "$(printf '%q ' "$REMOTE_DIR/oha" --no-tui --wait-ongoing-requests-after-deadline --output-format json "$@")"
+    else
+        taskset -c "$LOAD_CPUS" oha --no-tui --wait-ongoing-requests-after-deadline --output-format json "$@"
+    fi
+}
+
+# One single-connection oha per user in the first <count> lines of $USERS, merged into one result.
+load_many() {
+    local out=$1 count=$2 tmp
+    shift 2
+    tmp=$(mktemp -d)
+    head -n "$count" "$USERS" > "$tmp/users.tsv"
+    if [ -n "$LOAD_HOST" ]; then
+        scp -q "$tmp/users.tsv" "$LOAD_HOST:$REMOTE_DIR/users.tsv"
+        ssh "$LOAD_HOST" "rm -rf $REMOTE_DIR/out && $(printf '%q ' env OHA="$REMOTE_DIR/oha" "$REMOTE_DIR/load-many.sh" "$REMOTE_DIR/users.tsv" "$REMOTE_DIR/out" "$@")"
+        scp -q -r "$LOAD_HOST:$REMOTE_DIR/out" "$tmp/out"
+    else
+        taskset -c "$LOAD_CPUS" "$SCRIPTS/load-many.sh" "$tmp/users.tsv" "$tmp/out" "$@"
+    fi
+    python3 "$SCRIPTS/merge_oha.py" "$tmp/out" > "$out"
+    rm -rf "$tmp"
+}
+
+# A logged-in load test: <out> <connections> <requests a second, 0 for as fast as possible> <oha args...>.
+# @XSRF@ in an argument becomes the session's XSRF token.
+logged_in() {
+    local out=$1 conns=$2 rate=$3
+    shift 3
+    if [ "$SEPARATE_LOGINS" = 1 ]; then
+        local per=()
+        [ "$rate" -gt 0 ] && per=(-q "$((rate / conns))")
+        load_many "$out" "$conns" "${per[@]}" -H 'Accept: text/html' "$@"
+    else
+        local token rated=()
+        token=$(xsrf)
+        [ "$rate" -gt 0 ] && rated=(-q "$rate")
+        load -c "$conns" "${rated[@]}" -H "Cookie: $(cookie_header)" -H 'Accept: text/html' "${@//@XSRF@/$token}" > "$out"
+    fi
+}
 
 now_ms() { date +%s%3N; }
 
@@ -69,6 +117,18 @@ seed() {
     # Bring the feed to 50 chirps, all posted by the last user.
     for j in $(seq 1 40); do
         post_json /chirps "{\"message\":\"${MESSAGES[$((j % 10))]}\"}"
+    done
+}
+
+# Registers one user per connection and saves each session's cookie and XSRF token to $USERS.
+register_logins() {
+    local k
+    : > "$USERS"
+    for k in $(seq 1 "$CONNECTIONS"); do
+        rm -f "$JAR"
+        curl -sf --max-time 10 -o /dev/null -c "$JAR" -b "$JAR" "$BASE/register"
+        post_json /register "{\"name\":\"Load User $k\",\"email\":\"load$k@example.com\",\"password\":\"password123\",\"password_confirmation\":\"password123\"}"
+        printf '%s\t%s\n' "$(cookie_header)" "$(xsrf)" >> "$USERS"
     done
 }
 
@@ -117,7 +177,7 @@ run_app() {
     # shellcheck disable=SC2046
     docker run -d --name "bench-$name" --network "$NETWORK" --cpuset-cpus="$APP_CPUS" --memory="$MEMORY" \
         -e APP_KEY="$key" -e APP_URL="$BASE" -e SESSION_DRIVER="$SESSION_DRIVER" $(database_env "${name%%-*}") \
-        -v "bench-$name-data:/app/storage" -p "127.0.0.1:$HOST_PORT:$port" "$image" >/dev/null
+        -v "bench-$name-data:/app/storage" -p "${TARGET_HOST:-127.0.0.1}:$HOST_PORT:$port" "$image" >/dev/null
     until curl -sf --max-time 0.5 -o /dev/null "$BASE/up"; do sleep 0.02; done
     echo "$(($(now_ms) - started))" > "$dir/cold-start-ms.txt"
 
@@ -125,11 +185,9 @@ run_app() {
     docker stats --no-stream --format '{{.MemUsage}}' "bench-$name" > "$dir/idle-memory.txt"
 
     seed
-    local cookie
-    cookie=$(cookie_header)
-    local auth=(-H "Cookie: $cookie" -H 'Accept: text/html')
+    [ "$SEPARATE_LOGINS" = 1 ] && register_logins
 
-    load -z 10s -c "$CONNECTIONS" "${auth[@]}" "$BASE/chirps" > /dev/null
+    logged_in /dev/null "$CONNECTIONS" 0 -z 10s "$BASE/chirps"
 
     load -z "$DURATION" -c "$CONNECTIONS" "$BASE/api/version" > "$dir/api-version.json"
 
@@ -140,17 +198,17 @@ run_app() {
         sample_stats bench-pg > "$dir/feed-db-stats.txt" &
         db_sampler=$!
     fi
-    load -z "$DURATION" -c "$CONNECTIONS" "${auth[@]}" "$BASE/chirps" > "$dir/feed.json"
+    logged_in "$dir/feed.json" "$CONNECTIONS" 0 -z "$DURATION" "$BASE/chirps"
     kill "$sampler" $db_sampler
 
     sample_stats "bench-$name" > "$dir/steady-stats.txt" &
     sampler=$!
-    load -z "$DURATION" -q 50 -c 10 "${auth[@]}" "$BASE/chirps" > "$dir/steady.json"
+    logged_in "$dir/steady.json" 10 50 -z "$DURATION" "$BASE/chirps"
     kill "$sampler"
 
-    load -z "$DURATION" -c "$CONNECTIONS" -m POST -r 0 "${auth[@]}" \
-        -H 'Content-Type: application/json' -H "X-XSRF-TOKEN: $(xsrf)" -H "Origin: $BASE" -H 'Sec-Fetch-Site: same-origin' \
-        -d '{"message":"Benchmarking the write path."}' "$BASE/chirps" > "$dir/post.json"
+    logged_in "$dir/post.json" "$CONNECTIONS" 0 -z "$DURATION" -m POST -r 0 \
+        -H 'Content-Type: application/json' -H 'X-XSRF-TOKEN: @XSRF@' -H "Origin: $BASE" -H 'Sec-Fetch-Site: same-origin' \
+        -d '{"message":"Benchmarking the write path."}' "$BASE/chirps"
 
     docker rm -f "bench-$name" >/dev/null
     docker volume rm "bench-$name-data" >/dev/null
@@ -160,7 +218,8 @@ run_app() {
 {
     echo "date: $(date -Iseconds)"
     echo "host: $(lscpu | awk -F: '/Model name/{gsub(/^ +/,"",$2); print $2}'), $(nproc) threads"
-    echo "app cpus: $APP_CPUS, memory: $MEMORY, load cpus: $LOAD_CPUS"
+    echo "app cpus: $APP_CPUS, memory: $MEMORY, load: $([ -n "$LOAD_HOST" ] && echo "oha on $LOAD_HOST over the LAN" || echo "oha on cpus $LOAD_CPUS")"
+    echo "logins: $([ "$SEPARATE_LOGINS" = 1 ] && echo "one user per connection" || echo "one user shared by every connection")"
     echo "duration: $DURATION, connections: $CONNECTIONS, rounds: $ROUNDS, session driver: $SESSION_DRIVER"
     echo "database: $DATABASE$([ "$DATABASE" = postgres ] && echo ", $POSTGRES_IMAGE on cpus $DB_CPUS with 1 GB, default settings")"
     for app in "${APPS[@]}"; do
@@ -171,6 +230,11 @@ run_app() {
 
 docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
 
+if [ -n "$LOAD_HOST" ]; then
+    ssh "$LOAD_HOST" "mkdir -p $REMOTE_DIR"
+    scp -q "$(command -v oha)" "$SCRIPTS/load-many.sh" "$LOAD_HOST:$REMOTE_DIR/"
+fi
+
 for round in $(seq 1 "$ROUNDS"); do
     for app in "${APPS[@]}"; do
         read -r name image port <<< "$app"
@@ -179,5 +243,6 @@ for round in $(seq 1 "$ROUNDS"); do
     done
 done
 
-rm -f "$JAR"
+rm -f "$JAR" "$USERS"
+[ -n "$LOAD_HOST" ] && ssh "$LOAD_HOST" "rm -rf $REMOTE_DIR"
 python3 "$(dirname "$0")/summarize.py" "$OUT" | tee "$OUT/summary.md"
