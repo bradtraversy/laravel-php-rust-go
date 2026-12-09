@@ -1,0 +1,10 @@
+date: 2026-12-08T18:34:00-05:00
+host: AMD Ryzen 9 9900X 12-Core Processor, 24 threads
+app cpus: 2,3, memory: 512m, load: oha on trav-agents over the LAN
+logins: one user per connection
+duration: 20s, connections: 50, rounds: 3, session driver: database
+database: postgres, postgres:18 on cpus 4,5 with 1 GB, default settings
+rust: chirper-rust:bench sha256:312a68eba29be8623cbb8ee16f4d3bf1722487a8657c03000bba493a9f5b8a60
+go: chirper-go:bench sha256:9fcd9c08f74249844f2e7ab93815aece415d3675d1860503cd305c384343965a
+php: chirper-php:bench sha256:af4c8fe795bef0dcb84e0f42998ed937e05e80a78af0eee1281494af0adcf497
+php-octane: chirper-php-octane:bench sha256:4b5df5168c6c29a924b88856e1af41646328dc41314e669e75c7b7d7956ce1ee
